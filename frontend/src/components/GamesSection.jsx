@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Gamepad2, 
   Trophy, 
@@ -7,18 +7,125 @@ import {
   Coins,
   Target,
   Zap,
-  Gift
+  Gift,
+  Loader2
 } from 'lucide-react';
-import { mockGames } from '../data/mockData';
+import { gamesAPI, leaderboardAPI, userAPI } from '../services/api';
+import { useToast } from '../hooks/use-toast';
 
 const GamesSection = () => {
-  const [selectedGame, setSelectedGame] = useState(null);
+  const [games, setGames] = useState([]);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [playingGame, setPlayingGame] = useState(null);
+  const [userSession, setUserSession] = useState(null);
+  const { toast } = useToast();
 
-  const handlePlayGame = (game) => {
-    setSelectedGame(game);
-    // Mock game play - in real implementation, this would open the actual game
-    console.log(`Playing ${game.name}`);
+  useEffect(() => {
+    loadData();
+    createUserSession();
+  }, []);
+
+  const createUserSession = async () => {
+    try {
+      const session = await userAPI.createSession();
+      setUserSession(session);
+    } catch (error) {
+      console.error('Failed to create user session:', error);
+    }
   };
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [gamesData, leaderboardData] = await Promise.all([
+        gamesAPI.getGames(),
+        leaderboardAPI.getLeaderboard()
+      ]);
+      
+      setGames(gamesData);
+      setLeaderboard(leaderboardData.leaderboard);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePlayGame = async (game) => {
+    if (!userSession) {
+      toast({
+        title: "Error",
+        description: "Please wait while we set up your session",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      setPlayingGame(game.id);
+      
+      // Start game session
+      const gameSession = await gamesAPI.playGame(game.id, userSession.user_id);
+      
+      // Simulate game play (random score between 1000-5000)
+      const score = Math.floor(Math.random() * 4000) + 1000;
+      const coinsEarned = Math.floor(score / 10); // 1 coin per 10 points
+      
+      // Complete the game after a short delay
+      setTimeout(async () => {
+        try {
+          const result = await gamesAPI.completeGame(
+            gameSession.session_id, 
+            score, 
+            coinsEarned
+          );
+          
+          toast({
+            title: "Game Completed!",
+            description: `You scored ${score} points and earned ${coinsEarned} coins! Rank: #${result.leaderboard_position}`,
+            variant: "default",
+          });
+          
+          // Refresh leaderboard
+          const leaderboardData = await leaderboardAPI.getLeaderboard();
+          setLeaderboard(leaderboardData.leaderboard);
+          
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: "Failed to complete game",
+            variant: "destructive",
+          });
+        } finally {
+          setPlayingGame(null);
+        }
+      }, 2000);
+      
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+      setPlayingGame(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <section id="games" className="py-20 px-[7.6923%] bg-black">
+        <div className="max-w-7xl mx-auto text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00FFD1] mx-auto mb-4" />
+          <p className="body-medium text-white/85">Loading games...</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="games" className="py-20 px-[7.6923%] bg-black">
@@ -39,11 +146,24 @@ const GamesSection = () => {
           </p>
         </div>
 
+        {/* User Session Info */}
+        {userSession && (
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center gap-4 bg-white/5 border border-white/25 px-6 py-3">
+              <span className="body-small text-white/85">Playing as: <strong>{userSession.username}</strong></span>
+              <div className="flex items-center gap-2">
+                <Coins className="w-4 h-4 text-[#00FFD1]" />
+                <span className="body-small text-[#00FFD1]">{userSession.total_coins} coins</span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Games Grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
-          {mockGames.map((game, index) => (
+          {games.map((game, index) => (
             <div 
-              key={index} 
+              key={game.id} 
               className="group bg-white/5 border border-white/25 overflow-hidden hover:bg-white/10 dark-transition dark-hover"
             >
               {/* Game Preview */}
@@ -73,22 +193,32 @@ const GamesSection = () => {
                 {/* Game Stats */}
                 <div className="flex items-center justify-between text-xs text-white/60">
                   <span>{game.category}</span>
-                  <span>{game.players} players</span>
+                  <span>{game.player_count.toLocaleString()} players</span>
                 </div>
 
                 {/* Rewards */}
                 <div className="flex items-center gap-2 bg-white/5 p-3 border border-white/25">
                   <Coins className="w-4 h-4 text-[#00FFD1]" />
-                  <span className="body-small text-white/85">Earn up to {game.maxReward} coins</span>
+                  <span className="body-small text-white/85">Earn up to {game.max_reward} coins</span>
                 </div>
 
                 {/* Play Button */}
                 <button 
                   onClick={() => handlePlayGame(game)}
-                  className="w-full btn-primary group"
+                  disabled={playingGame === game.id}
+                  className="w-full btn-primary group disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Play className="w-4 h-4" />
-                  Play Now
+                  {playingGame === game.id ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Playing...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4" />
+                      Play Now
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -135,22 +265,24 @@ const GamesSection = () => {
           <div className="flex items-center justify-between mb-6">
             <h3 className="heading-2 flex items-center gap-3">
               <Trophy className="w-6 h-6 text-[#00FFD1]" />
-              Weekly Leaderboard
+              Live Leaderboard
             </h3>
-            <button className="btn-secondary">View All</button>
+            <button 
+              onClick={loadData}
+              className="btn-secondary"
+            >
+              Refresh
+            </button>
           </div>
 
           <div className="space-y-3">
-            {[
-              { rank: 1, name: "CryptoMaster", score: "15,240", reward: "500" },
-              { rank: 2, name: "TradingPro", score: "14,890", reward: "300" },
-              { rank: 3, name: "FinanceGuru", score: "14,520", reward: "200" },
-              { rank: 4, name: "You", score: "12,100", reward: "100" }
-            ].map((player, index) => (
+            {leaderboard.slice(0, 10).map((player, index) => (
               <div 
-                key={index} 
+                key={player.user_id} 
                 className={`flex items-center justify-between p-4 border border-white/25 ${
-                  player.name === "You" ? "bg-[#00FFD1]/10" : "bg-white/5"
+                  userSession && player.user_id === userSession.user_id 
+                    ? "bg-[#00FFD1]/10 border-[#00FFD1]/30" 
+                    : "bg-white/5"
                 }`}
               >
                 <div className="flex items-center gap-4">
@@ -159,13 +291,18 @@ const GamesSection = () => {
                   }`}>
                     {player.rank}
                   </div>
-                  <span className="body-medium">{player.name}</span>
+                  <div>
+                    <span className="body-medium">{player.username}</span>
+                    {userSession && player.user_id === userSession.user_id && (
+                      <span className="ml-2 text-xs text-[#00FFD1]">(You)</span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-6">
-                  <span className="body-small text-white/70">{player.score} pts</span>
+                  <span className="body-small text-white/70">{player.total_score.toLocaleString()} pts</span>
                   <div className="flex items-center gap-1">
                     <Coins className="w-4 h-4 text-[#00FFD1]" />
-                    <span className="body-small text-[#00FFD1]">{player.reward}</span>
+                    <span className="body-small text-[#00FFD1]">{player.total_coins.toLocaleString()}</span>
                   </div>
                 </div>
               </div>

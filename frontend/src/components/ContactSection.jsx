@@ -6,9 +6,11 @@ import {
   Send,
   Clock,
   MessageCircle,
-  ArrowRight
+  ArrowRight,
+  Loader2
 } from 'lucide-react';
 import { useToast } from '../hooks/use-toast';
+import { contactAPI } from '../services/api';
 
 const ContactSection = () => {
   const [formData, setFormData] = useState({
@@ -32,14 +34,12 @@ const ContactSection = () => {
     e.preventDefault();
     setIsSubmitting(true);
 
-    // Mock form submission
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      const response = await contactAPI.submitContact(formData);
       
       toast({
         title: "Message Sent Successfully!",
-        description: "Thank you for reaching out. We'll get back to you soon.",
+        description: response.message,
         variant: "default",
       });
 
@@ -53,7 +53,7 @@ const ContactSection = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to send message. Please try again.",
+        description: error.message,
         variant: "destructive",
       });
     } finally {
@@ -136,7 +136,10 @@ const ContactSection = () => {
                   <Phone className="w-4 h-4" />
                   Schedule a Call
                 </button>
-                <button className="w-full btn-secondary justify-start">
+                <button 
+                  className="w-full btn-secondary justify-start"
+                  onClick={() => window.location.href = 'mailto:regilatortechindustries@gmail.com'}
+                >
                   <Mail className="w-4 h-4" />
                   Send Direct Email
                 </button>
@@ -237,7 +240,7 @@ const ContactSection = () => {
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     Sending...
                   </>
                 ) : (
