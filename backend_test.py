@@ -11,7 +11,7 @@ from datetime import datetime
 import sys
 
 # Backend URL from frontend .env
-BACKEND_URL = "https://282c45f8-d0be-44ee-9b34-a91934ae1fca.preview.emergentagent.com/api"
+BACKEND_URL = "https://6483e99b-f5e3-4159-9730-130c6c088b65.preview.emergentagent.com/api"
 
 class BackendTester:
     def __init__(self):
